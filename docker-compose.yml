@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:17.1 # ← 固定
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: valkey/valkey:7.2 # ← 固定
+    restart: unless-stopped
+
+  web:
+    image: glitchtip/glitchtip:v5.1 # ← 固定（指定リクエスト）
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - "127.0.0.1:${PORT}:${PORT}" # 外部公開はシステムnginx経由
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_URL: postgres://glitchtip:${POSTGRES_PASSWORD}@postgres:5432/glitchtip
+      PORT: ${PORT}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN} # 例: https://203.0.113.10
+    volumes:
+      - uploads:/code/uploads
+    restart: unless-stopped
+
+  worker:
+    image: glitchtip/glitchtip:v5.1 # ← 固定
+    command: ./bin/run-celery-with-beat.sh
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_URL: postgres://glitchtip:${POSTGRES_PASSWORD}@postgres:5432/glitchtip
+      PORT: ${PORT}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN}
+    volumes:
+      - uploads:/code/uploads
+    restart: unless-stopped
+
+  migrate:
+    image: glitchtip/glitchtip:v5.1 # ← 固定
+    depends_on:
+      - postgres
+      - redis
+    command: ./bin/run-migrate.sh
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_URL: postgres://glitchtip:${POSTGRES_PASSWORD}@postgres:5432/glitchtip
+      PORT: ${PORT}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN}
+
+volumes:
+  pg-data:
+  uploads:
